@@ -165,6 +165,41 @@
   .tab { height: 40px; border-radius: 10px; font-weight: 700; color: var(--muted); }
   .tab.on { background: var(--bg); color: var(--text); }
   .pack-stats { font-size: 13px; color: var(--muted); margin: 0 0 10px 4px; }
+  .note { font-size: 13px; color: var(--muted); margin: 6px 0; }
+  .note.err { color: var(--error); }
+  .center { text-align: center; }
+  .field { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 10px 0; }
+  .field input, .code-in {
+    display: block; width: 100%; margin-top: 4px; height: 44px; border-radius: 12px; border: 2px solid transparent;
+    background: var(--bg); color: var(--text); font: 600 16px inherit; padding: 0 12px; -webkit-user-select: text; user-select: text;
+  }
+  .field input:focus, .code-in:focus { outline: none; border-color: var(--primary); }
+  .mp-section { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .join-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .join-row .btn { width: auto; padding: 0 22px; }
+  .code-in { margin: 0; text-transform: uppercase; letter-spacing: 4px; font: 800 20px ui-monospace, Menlo, Consolas, monospace; text-align: center; }
+  .diff.picked { background: var(--primary); color: var(--on-primary); }
+  .diff.picked small { color: inherit; opacity: .8; }
+  #room-screen { flex: 1; overflow-y: auto; padding-bottom: 16px; }
+  #room-body { display: flex; flex-direction: column; gap: 12px; }
+  #room-body .card { margin: 0; }
+  #room-body h2 { margin: 6px 0 0; font-size: 24px; }
+  .center-card { text-align: center; }
+  .center-card p { margin: 0 0 6px; }
+  .code-big { font: 900 44px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 6px; margin: 4px 0 12px; }
+  .big-pair { font-size: 22px; font-weight: 900; margin: 6px 0 2px; }
+  .player { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: var(--bg); margin-top: 6px; }
+  .player .pos { width: 18px; font-weight: 900; }
+  .player .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-size: 19px; }
+  .player .pname { flex: 1; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .player .pname small { display: block; font-size: 11px; color: var(--primary); font-weight: 700; }
+  .player .pdetail { font-size: 13px; color: var(--muted); text-align: right; }
+  .toast {
+    position: fixed; left: 50%; bottom: max(env(safe-area-inset-bottom), 16px); transform: translateX(-50%); z-index: 20;
+    background: var(--text); color: var(--bg); padding: 12px 16px; border-radius: 14px; font-size: 14px; max-width: calc(100% - 32px);
+  }
+  .card .btn.outline { border-color: color-mix(in srgb, var(--primary) 35%, transparent); background: var(--bg); }
+  .card .row3 + .btn, .card .note + .btn { margin-top: 10px; }
   .footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 18px; }
   .footer button { text-decoration: underline; }
 </style>
@@ -188,6 +223,11 @@
         <button class="diff" data-endless="hard">Hard<small>7–9 steps</small></button>
       </div>
     </div>
+    <div class="card" id="friends-card">
+      <h3>👥 Play with friends</h3>
+      <p>Create a room, share the code, and race on the same puzzle. Fewest steps wins, then fastest time. Works with Drow on Android too.</p>
+      <div id="friends-body"></div>
+    </div>
     <div class="tabs" role="tablist">
       <button class="tab on" data-pack="opposites" role="tab">Opposites</button>
       <button class="tab" data-pack="links" role="tab">Word links</button>
@@ -195,6 +235,15 @@
     <div class="pack-stats" id="pack-stats"></div>
     <div class="grid" id="level-grid"></div>
     <div class="footer"><button id="reset-btn">Reset progress</button></div>
+  </section>
+
+  <!-- Multiplayer room -->
+  <section id="room-screen" class="hidden">
+    <div class="bar">
+      <button class="icon-btn" id="room-back" aria-label="Leave room">←</button>
+      <h1 id="room-title">Room</h1>
+    </div>
+    <div id="room-body"></div>
   </section>
 
   <!-- Game -->
@@ -237,7 +286,7 @@
     <p>Drow is "word" backwards. Cycle a word round to its opposite, one letter at a time.</p>
     <p>Every word along the way must be a real 4-letter English word, and you can't reuse a word.</p>
     <h3>Ways to play</h3>
-    <p><b>Daily Drow:</b> one new puzzle a day, the same for everyone in the world (changes at midnight UTC). Keep your streak going!<br><b>Endless:</b> unlimited fresh puzzles at Easy, Medium or Hard.<br><b>Packs:</b> 76 Opposites and 271 Word links to work through.</p>
+    <p><b>Daily Drow:</b> one new puzzle a day, the same for everyone in the world (changes at midnight UTC). Keep your streak going!<br><b>Endless:</b> unlimited fresh puzzles at Easy, Medium or Hard.<br><b>Packs:</b> 76 Opposites and 271 Word links to work through.<br><b>Play with friends:</b> create a room and share the code or link. Everyone races on the same puzzle.</p>
     <h3>Example: HIDE → SEEK</h3>
     <p class="mono">HIDE → SIDE → SITE → SITS → SETS → SEES → SEEK</p>
     <p>That's 6 steps, the fewest possible, so it's par.</p>
@@ -282,6 +331,8 @@
     </div>
   </div>
 </div>
+
+<div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 "use strict";
@@ -467,6 +518,7 @@ function submit(word) {
       game.solved = true; clearBoxes(false);
       say(`Solved in ${steps()} step${plural(steps())}!`, false, true);
       const stars = starsFor(steps(), L.par, game.hints);
+      if (L.pack === "room") { render(); window.DrowRoom && DrowRoom.onSolved(); return; }
       const best = L.pack === "endless" ? recordEndless(L.diff) : recordResult(L.id, steps(), stars);
       render();
       setTimeout(() => showWin(stars, best), 550);
@@ -534,6 +586,7 @@ function renderLevels() {
 function levelTitle(L) {
   if (L.pack === "daily") return `Daily #${L.number}`;
   if (L.pack === "endless") return `Endless · ${DIFFICULTY[L.diff][2]}`;
+  if (L.pack === "room") return `Room ${L.code}`;
   return `${PACKS[L.pack].name} ${L.index + 1}`;
 }
 
@@ -561,6 +614,7 @@ function render() {
   markBoxes();
   $("undo-btn").disabled = game.ladder.length < 2 || game.solved;
   $("hint-btn").disabled = game.solved;
+  $("restart-btn").textContent = L.pack === "room" ? "🏳 Give up" : "⟲ Restart";
 }
 
 function showWin(stars, isBest) {
@@ -582,19 +636,20 @@ function showWin(stars, isBest) {
 }
 
 // ---------- Navigation ----------
+function showScreen(id) {
+  ["levels-screen", "game-screen", "room-screen"].forEach(x => $(x).classList.toggle("hidden", x !== id));
+}
 function openLevel(level) {
   if (!level || (level.pack in PACKS && !isUnlocked(level))) return;
   game = newGame(level);
   hideDlg("win");
-  $("levels-screen").classList.add("hidden");
-  $("game-screen").classList.remove("hidden");
+  showScreen("game-screen");
   render();
   clearBoxes();
 }
 function showLevels() {
   game = null; hideDlg("win");
-  $("game-screen").classList.add("hidden");
-  $("levels-screen").classList.remove("hidden");
+  showScreen("levels-screen");
   renderLevels();
 }
 const showDlg = id => $(id).classList.remove("hidden");
@@ -613,10 +668,14 @@ document.addEventListener("click", e => {
   else if (t.dataset.close) hideDlg(t.dataset.close);
 });
 $("help-btn").onclick = $("help-btn-2").onclick = () => showDlg("help");
-$("back-btn").onclick = showLevels;
+$("back-btn").onclick = () => (game && game.level.pack === "room" ? DrowRoom.show() : showLevels());
+$("room-back").onclick = () => DrowRoom.leave();
 $("undo-btn").onclick = undo;
 $("hint-btn").onclick = hint;
-$("restart-btn").onclick = () => { game = newGame(game.level); clearBoxes(); render(); };
+$("restart-btn").onclick = () => {
+  if (game.level.pack === "room") { if (!game.solved) DrowRoom.giveUp(); return; }
+  game = newGame(game.level); clearBoxes(); render();
+};
 $("next-btn").onclick = () => {
   const L = game.level;
   if (L.pack === "endless") openLevel(endlessLevel(L.diff));
@@ -672,10 +731,13 @@ document.addEventListener("keydown", e => {
 });
 
 renderLevels();
+if (location.hash === "#daily") openLevel(dailyLevel(todayNumber()));
 // Offline support once hosted (ignored where service workers aren't allowed).
 try {
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 } catch (e) {}
 </script>
+<script src="firebase-config.js"></script>
+<script src="online.js"></script>
 </body>
 </html>
