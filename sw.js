@@ -1,6 +1,6 @@
 // Lets the game load offline after the first visit.
 // Bump the version whenever you upload changed files so players get the update.
-const CACHE = "drow-v5";
+const CACHE = "drow-v6";
 const FILES = ["./", "index.html", "online.js", "firebase-config.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
