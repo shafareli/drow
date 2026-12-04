@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Drow – The ultimate word cycle</title>
+<meta name="description" content="Drow: the ultimate word cycle. Turn a word into its opposite, one letter at a time.">
+<meta name="theme-color" content="#4f46e5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Drow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #f6f7fb; --card: #e9ecf3; --text: #14161c; --muted: #5d6474;
+    --primary: #4f46e5; --on-primary: #fff; --start: #6366f1; --target: #f97316;
+    --match: #16a34a; --error: #dc2626; --star: #facc15; --key: #dde1ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101217; --card: #1f232c; --text: #eef0f5; --muted: #9aa1b2;
+      --primary: #818cf8; --on-primary: #1e1b4b; --key: #2b303b; --match: #22c55e;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-user-select: none; user-select: none; overscroll-behavior: none;
+  }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+  button:disabled { cursor: default; }
+  button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+  .app {
+    max-width: 500px; margin: 0 auto; height: 100%; display: flex; flex-direction: column;
+    padding: max(env(safe-area-inset-top), 10px) 16px max(env(safe-area-inset-bottom), 10px);
+  }
+  .hidden { display: none !important; }
+
+  /* Top bar */
+  .bar { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+  .bar h1 { font-size: 22px; margin: 0; flex: 1; font-weight: 800; }
+  .bar h1.brand { font-size: 34px; font-weight: 900; letter-spacing: 4px; color: var(--primary); line-height: 1; padding: 6px 0; }
+  .bar h1.brand small { display: block; font-size: 14px; letter-spacing: 0; font-weight: 700; color: var(--target); margin-top: 4px; }
+  .icon-btn { width: 40px; height: 40px; border-radius: 50%; font-size: 20px; display: grid; place-items: center; }
+  .icon-btn:hover { background: var(--card); }
+
+  /* Level list */
+  #levels-screen { flex: 1; overflow-y: auto; padding-bottom: 12px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 16px; }
+  .stat { background: var(--card); border-radius: 14px; padding: 12px; }
+  .stat b { display: block; font-size: 18px; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .level {
+    background: var(--card); border-radius: 14px; padding: 12px; text-align: left;
+    display: flex; flex-direction: column; gap: 6px; transition: transform .1s;
+  }
+  .level:not(:disabled):active { transform: scale(.97); }
+  .level .top, .level .bottom { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .level .pair { font-weight: 800; font-size: 16px; }
+  .level:disabled .pair { opacity: .35; }
+  .s { color: var(--start); } .t { color: var(--target); }
+  .stars { color: var(--star); letter-spacing: 1px; }
+  .stars .off { color: var(--muted); opacity: .5; }
+
+  /* Game */
+  #game-screen { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .goal { background: var(--card); border-radius: 14px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; }
+  .badge { text-align: center; }
+  .badge small { display: block; font-size: 10px; font-weight: 600; color: var(--muted); }
+  .badge b { font-size: 20px; font-weight: 800; }
+  .arrow { color: var(--muted); font-weight: 700; }
+  .score { margin-left: auto; text-align: right; }
+  .score b { display: block; }
+  .score span { font-size: 13px; color: var(--muted); }
+  .over { color: var(--error); }
+
+  .ladder { flex: 1; overflow-y: auto; min-height: 60px; display: flex; flex-direction: column; gap: 4px; }
+  .rung { display: flex; align-items: center; gap: 12px; padding: 2px 8px; border-radius: 10px; width: 100%; }
+  .rung.current { background: var(--card); }
+  .rung.past:hover { background: var(--card); }
+  .rung .n { width: 44px; text-align: right; font-size: 12px; color: var(--muted); }
+  .rung .letters { display: flex; gap: 4px; }
+  .rung .l {
+    width: 28px; height: 32px; display: grid; place-items: center; border-radius: 6px;
+    font: 700 20px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  .rung .l.changed { background: color-mix(in srgb, var(--primary) 18%, transparent); }
+  .m { color: var(--match); }
+
+  .entry { display: flex; justify-content: center; gap: 10px; }
+  .box-in {
+    width: 62px; height: 70px; border-radius: 12px; border: 2px solid transparent; background: var(--card);
+    color: var(--text); text-align: center; text-transform: uppercase; caret-color: var(--primary);
+    font: 800 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 0;
+    -webkit-user-select: text; user-select: text; outline: none; transition: border-color .15s, background .15s;
+  }
+  .box-in::placeholder { color: var(--muted); opacity: .35; }
+  .box-in:focus { border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+  .box-in.changed { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--card)); }
+  .box-in.bad { border-color: var(--error); background: color-mix(in srgb, var(--error) 10%, var(--card)); }
+  .box-in.m { color: var(--match); }
+  .box-in:disabled { opacity: .5; }
+  .shake { animation: shake .36s; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); } 15% { transform: translateX(-12px); } 35% { transform: translateX(12px); }
+    55% { transform: translateX(-8px); } 75% { transform: translateX(5px); }
+  }
+  .submit { height: 50px; border-radius: 25px; background: var(--primary); color: var(--on-primary); font-size: 17px; font-weight: 700; width: 100%; }
+  .submit:disabled { opacity: .45; }
+  .msg { min-height: 40px; text-align: center; font-size: 14px; font-weight: 600; color: var(--muted); display: grid; place-items: center; line-height: 1.35; }
+  .msg.err { color: var(--error); }
+  .msg.ok { color: var(--match); }
+  .ladder-head { font-size: 12px; font-weight: 600; color: var(--muted); margin: 2px 0 -4px 8px; }
+  .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ctl { border: 1.5px solid var(--card); border-radius: 22px; height: 42px; font-size: 14px; font-weight: 600; color: var(--primary); }
+  .ctl:disabled { opacity: .4; }
+
+  /* Dialogs */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center;
+    padding: 20px; z-index: 10; animation: fade .2s;
+  }
+  @keyframes fade { from { opacity: 0; } }
+  .dialog {
+    background: var(--bg); border-radius: 24px; padding: 24px; width: 100%; max-width: 420px;
+    max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+  }
+  .dialog h2 { margin: 0; font-size: 26px; font-weight: 800; }
+  .dialog h3 { margin: 4px 0 0; font-size: 15px; }
+  .dialog p { margin: 0; line-height: 1.45; }
+  .center { text-align: center; align-items: center; }
+  .big-stars { font-size: 38px; }
+  .pill { background: color-mix(in srgb, var(--star) 30%, transparent); border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 700; }
+  .boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
+  .box { background: var(--card); border-radius: 12px; padding: 10px 0; text-align: center; }
+  .box b { display: block; font-size: 22px; }
+  .box span { font-size: 11px; color: var(--muted); }
+  .ladder-card { background: var(--card); border-radius: 12px; padding: 12px; width: 100%; text-align: left; }
+  .ladder-card b { font-size: 14px; }
+  .ladder-card div { font: 14px ui-monospace, Menlo, Consolas, monospace; margin-top: 6px; line-height: 1.5; }
+  .btn { height: 46px; border-radius: 23px; font-weight: 700; width: 100%; }
+  .btn.primary { background: var(--primary); color: var(--on-primary); }
+  .btn.outline { border: 1.5px solid var(--card); color: var(--primary); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  .danger { color: var(--error); }
+  .card { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 4px; font-size: 16px; }
+  .card p { margin: 0; font-size: 13px; color: var(--muted); }
+  .daily { background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 22%, var(--card)), var(--card)); }
+  .daily .pair { font-size: 26px; font-weight: 900; margin: 6px 0 2px; letter-spacing: 1px; }
+  .daily .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .daily .meta { font-size: 13px; color: var(--muted); }
+  .daily .play { background: var(--primary); color: var(--on-primary); border-radius: 22px; height: 44px; padding: 0 22px; font-weight: 700; }
+  .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .diff { height: 44px; border-radius: 12px; background: var(--bg); font-weight: 700; color: var(--primary); }
+  .diff small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--card); padding: 4px; border-radius: 14px; margin: 6px 0 10px; }
+  .tab { height: 40px; border-radius: 10px; font-weight: 700; color: var(--muted); }
+  .tab.on { background: var(--bg); color: var(--text); }
+  .pack-stats { font-size: 13px; color: var(--muted); margin: 0 0 10px 4px; }
+  .footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 18px; }
+  .footer button { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Level list -->
+  <section id="levels-screen">
+    <div class="bar">
+      <h1 class="brand">DROW<small>The ultimate word cycle</small></h1>
+      <button class="icon-btn" id="help-btn" aria-label="How to play">?</button>
+    </div>
+    <div class="card daily" id="daily-card"></div>
+    <div class="card">
+      <h3>♾ Endless</h3>
+      <p>A brand-new puzzle every time. Pick a difficulty.</p>
+      <div class="row3">
+        <button class="diff" data-endless="easy">Easy<small>3–4 steps</small></button>
+        <button class="diff" data-endless="medium">Medium<small>5–6 steps</small></button>
+        <button class="diff" data-endless="hard">Hard<small>7–9 steps</small></button>
+      </div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab on" data-pack="opposites" role="tab">Opposites</button>
+      <button class="tab" data-pack="links" role="tab">Word links</button>
+    </div>
+    <div class="pack-stats" id="pack-stats"></div>
+    <div class="grid" id="level-grid"></div>
+    <div class="footer"><button id="reset-btn">Reset progress</button></div>
+  </section>
+
+  <!-- Game -->
+  <section id="game-screen" class="hidden">
+    <div class="bar">
+      <button class="icon-btn" id="back-btn" aria-label="Back to levels">←</button>
+      <h1 id="level-title">Level 1</h1>
+      <button class="icon-btn" id="help-btn-2" aria-label="How to play">?</button>
+    </div>
+    <div class="goal">
+      <div class="badge"><small>FROM</small><b class="s" id="g-start"></b></div>
+      <span class="arrow">→</span>
+      <div class="badge"><small>TO</small><b class="t" id="g-target"></b></div>
+      <div class="score"><b id="g-steps">Steps 0</b><span id="g-par">Par 0</span></div>
+    </div>
+    <form id="entry-form" autocomplete="off">
+      <div class="entry" id="entry">
+        <input class="box-in" maxlength="1" aria-label="Letter 1" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        <input class="box-in" maxlength="1" aria-label="Letter 2" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        <input class="box-in" maxlength="1" aria-label="Letter 3" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        <input class="box-in" maxlength="1" aria-label="Letter 4" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      </div>
+    </form>
+    <button class="submit" id="submit-btn">Submit</button>
+    <div class="msg" id="msg" aria-live="polite"></div>
+    <div class="controls">
+      <button class="ctl" id="undo-btn">↩ Undo</button>
+      <button class="ctl" id="hint-btn">💡 Hint</button>
+      <button class="ctl" id="restart-btn">⟲ Restart</button>
+    </div>
+    <div class="ladder-head">Your ladder</div>
+    <div class="ladder" id="ladder"></div>
+  </section>
+</div>
+
+<!-- Dialogs -->
+<div class="overlay hidden" id="help">
+  <div class="dialog" role="dialog" aria-label="How to play">
+    <h2>How to play</h2>
+    <p>Drow is "word" backwards. Cycle a word round to its opposite, one letter at a time.</p>
+    <p>Every word along the way must be a real 4-letter English word, and you can't reuse a word.</p>
+    <h3>Ways to play</h3>
+    <p><b>Daily Drow:</b> one new puzzle a day, the same for everyone in the world (changes at midnight UTC). Keep your streak going!<br><b>Endless:</b> unlimited fresh puzzles at Easy, Medium or Hard.<br><b>Packs:</b> 76 Opposites and 271 Word links to work through.</p>
+    <h3>Example: HIDE → SEEK</h3>
+    <p class="mono">HIDE → SIDE → SITE → SITS → SETS → SEES → SEEK</p>
+    <p>That's 6 steps, the fewest possible, so it's par.</p>
+    <h3>Moving</h3>
+    <p>Type your next word in the four boxes and press Submit (or Enter). It must differ from your current word by exactly one letter. The faint letters show your current word; a blue box is a letter you've changed, and a red box means you've changed too many.</p>
+    <p>Your words build up in the ladder below. Use Undo, or tap any earlier word to go back to it. Green letters already match the target.</p>
+    <h3>Stars</h3>
+    <p>★★★ finish in par<br>★★ within 2 steps of par<br>★ any finish<br>Any hint caps a level at 2 stars; three or more hints cap it at 1.</p>
+    <button class="btn primary" data-close="help">Got it</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="win">
+  <div class="dialog center" role="dialog" aria-label="Level complete">
+    <h2 id="w-head">Solved!</h2>
+    <div class="arrow" id="w-pair"></div>
+    <div class="stars big-stars" id="w-stars"></div>
+    <span class="pill hidden" id="w-best">New best</span>
+    <div class="boxes">
+      <div class="box"><b id="w-steps">0</b><span>Your steps</span></div>
+      <div class="box"><b id="w-par">0</b><span>Par</span></div>
+      <div class="box"><b id="w-hints">0</b><span>Hints</span></div>
+    </div>
+    <div class="ladder-card"><b>Your ladder</b><div id="w-yours"></div></div>
+    <div class="ladder-card hidden" id="w-best-card"><b id="w-best-title"></b><div id="w-solution"></div></div>
+    <button class="btn primary" id="next-btn">Next level</button>
+    <button class="btn outline" id="share-btn">Share result</button>
+    <div class="row2">
+      <button class="btn outline" id="replay-btn">Replay</button>
+      <button class="btn outline" id="levels-btn">Levels</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="confirm-reset">
+  <div class="dialog" role="dialog" aria-label="Reset progress">
+    <h2>Reset progress?</h2>
+    <p>This erases all stars and best scores on this device.</p>
+    <div class="row2">
+      <button class="btn outline" data-close="confirm-reset">Cancel</button>
+      <button class="btn outline danger" id="reset-yes">Reset</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ---------- Data (generated from data-tools; each par is a proven shortest ladder) ----------
+const WORDS = new Set("ABED ABET ABLE ABLY ABUT ACES ACHE ACID ACME ACNE ACRE ACTS ADDS AEON AERO AFAR AGED AGES AHEM AHOY AIDE AIDS AIMS AINT AIRS AIRY AJAR AKIN ALES ALGA ALLY ALMS ALOE ALPS ALSO ALTO ALUM AMEN AMID AMMO AMOK AMPS ANEW ANKH ANON ANTE ANTI ANTS APES APEX APSE AQUA ARCH ARCS AREA ARIA ARID ARMS ARMY ARTS ASHY ASKS ATOM ATOP AUNT AURA AUTO AVID AWAY AWED AXED AXES AXIS AXLE AXON BABA BABE BABY BACK BADE BAGS BAIL BAIT BAKE BALD BALE BALK BALL BALM BAND BANE BANG BANK BANS BARB BARD BARE BARK BARN BARS BASE BASH BASS BATH BATS BAWL BAYS BEAD BEAK BEAM BEAN BEAR BEAT BEAU BECK BEDS BEEF BEEN BEER BEES BEET BEGS BELL BELT BEND BENT BERG BEST BETA BETS BEVY BIAS BIDE BIDS BIER BIKE BILE BILL BIND BINS BIOS BIRD BITE BITS BLAH BLED BLOB BLOC BLOT BLOW BLUE BLUR BOAR BOAT BODE BODY BOGS BOIL BOLD BOLT BOMB BOND BONE BONG BONY BOOK BOOM BOON BOOS BOOT BORE BORN BOSS BOTH BOTS BOUT BOWL BOWS BOXY BOYS BOZO BRAG BRAN BRAS BRAT BRAY BRED BREW BRIG BRIM BROW BRUT BUCK BUDS BUFF BUGS BULB BULK BULL BUMP BUMS BUNK BUNS BUOY BURN BURP BURR BURY BUSH BUST BUSY BUTT BUYS BUZZ BYES CABS CAGE CAKE CALF CALL CALM CAME CAMP CAMS CANE CANS CANT CAPE CAPS CARD CARE CARP CARS CART CASE CASH CAST CATS CAVE CEDE CELL CENT CHAI CHAP CHAR CHAT CHEF CHEW CHIA CHIC CHIN CHIP CHIT CHOP CHOW CITE CITY CLAD CLAM CLAN CLAP CLAW CLAY CLEF CLIP CLOD CLOT CLUB CLUE COAL COAT COCO CODA CODE COGS COIF COIL COIN COKE COLA COLD COLT COMA COMB COME CONE CONK CONS COOK COOL COOP COOT COPE COPS COPY CORD CORE CORK CORN CORP COST COSY COTS COUP COVE COWL COWS COZY CRAB CRAG CRAM CRAW CREE CREW CRIB CROP CROW CRUX CUBE CUBS CUES CUFF CULT CUPS CURB CURE CURL CURT CUSP CUSS CUTE CUTS CYAN CYST CZAR DABS DADS DAFT DAIS DAME DAMP DAMS DANG DANK DARE DARK DARN DART DASH DATA DATE DAWN DAYS DAZE DEAD DEAF DEAL DEAN DEAR DEBT DECK DEED DEEM DEEP DEER DEFT DEFY DELL DEMI DENS DENT DENY DESK DEWY DIAL DICE DIED DIES DIET DIGS DIKE DILL DIME DINE DING DIPS DIRE DIRK DIRT DISC DISH DISK DISS DIVA DIVE DOCK DOCS DOER DOES DOGS DOLE DOLL DOLT DOME DONE DONS DOOM DOOR DOPE DORM DORY DOSE DOTS DOUR DOVE DOWN DOZE DRAB DRAG DRAW DRAY DREW DRIP DROP DRUG DRUM DUAL DUBS DUCK DUCT DUDE DUDS DUEL DUES DUET DUFF DUKE DULL DULY DUMB DUMP DUNE DUNG DUNK DUOS DUPE DUSK DUST DUTY DYAD DYED DYER DYES EACH EARL EARN EARS EASE EAST EASY EATS ECHO EDDY EDGE EDGY EDIT EELS EGGS EGOS ELKS ELLE ELMS ELSE EMIR EMIT ENDS ENVY EONS EPIC ERAS ESPY ETCH EVEN EVER EVIL EWES EXAM EXES EXIT EYED EYES FACE FACT FADE FADS FAIL FAIN FAIR FAKE FALL FAME FANG FANS FARE FARM FAST FATE FATS FAUN FAWN FEAR FEAT FEDS FEED FEEL FEES FELL FELT FEND FERN FEST FEUD FIAT FIGS FILE FILL FILM FIND FINE FINK FINS FIRE FIRM FIRS FISH FIST FITS FIVE FLAG FLAK FLAN FLAP FLAT FLAW FLAX FLAY FLEA FLED FLEE FLEW FLEX FLIP FLIT FLOG FLOP FLOW FLUE FLUX FOAL FOAM FOCI FOES FOIL FOLD FOLK FOND FONT FOOD FOOL FOOT FORD FORE FORK FORM FORT FOUL FOUR FOWL FOXY FRAT FRAY FREE FRET FROG FROM FUEL FULL FUME FUND FUNK FURS FURY FUSE FUSS FUZZ GAFF GAGE GAGS GAIN GAIT GALA GALL GALS GAME GANG GAPE GAPS GARB GASH GASP GATE GAVE GAWK GAZE GEAR GEEK GEMS GENE GENT GERM GETS GHEE GIFT GIGS GILD GILT GIMP GIRL GIST GIVE GLAD GLAM GLEE GLEN GLIB GLOW GLUE GLUM GLUT GNAT GNAW GOAD GOAL GOAT GODS GOES GOLD GOLF GONE GONG GOOD GOON GORE GOSH GOUT GOWN GRAB GRAD GRAM GRAY GREW GREY GRID GRIM GRIN GRIP GRIT GROG GROW GRUB GULF GULL GUMS GUNK GUNS GURU GUSH GUST GUTS GUYS GYMS GYRO HACK HAIL HAIR HAKE HALE HALF HALL HALO HALT HAND HARD HARE HARK HARM HARP HASH HATE HATH HATS HAUL HAVE HAWK HAYS HAZE HAZY HEAD HEAL HEAP HEAR HEAT HECK HEED HEEL HEFT HEIR HELL HELM HELP HEMP HENS HERB HERD HERE HERO HERS HEWN HICK HIDE HIGH HIKE HILL HIND HINT HIPS HIRE HISS HITS HIVE HOAX HOBO HOCK HOGS HOLD HOLE HOLY HOME HONE HOOD HOOF HOOK HOOP HOPE HOPS HORN HOSE HOST HOUR HOWL HUBS HUED HUES HUFF HUGE HUGS HULA HULK HULL HUMP HUNG HUNK HUNT HURT HUSH HUSK HUTS HYMN IBEX IBIS ICED ICES ICON IDEA IDLE IDOL ILLS IMAM IMPS INCH INKS INKY INNS INTO IONS IRIS IRKS IRON ISLE ITCH ITEM JABS JACK JADE JAGS JAIL JAMB JAMS JARS JAWS JAYS JAZZ JEAN JEEP JERK JEST JETS JIBE JIGS JINX JIVE JOBS JOCK JOIN JOKE JOLT JOSS JOYS JUDO JUKE JUMP JUNE JUNK JURY JUST JUTE KALE KEEL KEEN KEEP KEGS KELP KEPT KERN KETO KEYS KHAN KICK KIDS KILL KILN KILO KILT KIND KING KINK KISS KITE KITH KITS KIWI KNEE KNEW KNIT KNOB KNOT KNOW LABS LACE LACK LACY LADS LADY LAGS LAID LAIN LAIR LAKE LAMA LAMB LAME LAMP LAND LANE LAPS LARK LASH LASS LAST LATE LAUD LAVA LAWN LAWS LAYS LAZY LEAD LEAF LEAK LEAN LEAP LEEK LEER LEFT LEGS LEND LENS LENT LESS LEST LETS LEVY LEWD LIAR LICE LICK LIDS LIED LIEN LIES LIEU LIFE LIFT LIKE LILY LIMB LIME LIMO LIMP LINE LINK LION LIPS LISP LIST LITE LIVE LOAD LOAF LOAN LOBE LOCH LOCK LOCO LODE LOFT LOGO LOGS LOIN LOLL LONE LONG LOOK LOOM LOOP LOOT LOPE LORD LORE LOSE LOSS LOST LOTS LOUD LOVE LOWS LUBE LUCK LUGE LUGS LULL LUMP LUNG LURE LURK LUSH LUST LUTE LYNX LYRE MACE MACS MADE MAGE MAGS MAID MAIL MAIM MAIN MAKE MALE MALL MALT MANA MANE MANS MANY MAPS MARE MARK MARL MARS MART MASH MASK MASS MAST MATE MATH MATS MAZE MEAD MEAL MEAN MEAT MEEK MEET MEIN MELD MELT MEMO MEND MENS MENU MERE MESA MESH MESS META METE MEWS MICE MIEN MIFF MIKE MILD MILE MILK MILL MIME MIND MINE MINK MINT MIRE MISS MIST MITE MITT MOAN MOAT MOBS MOCK MODE MOJO MOLD MOLE MOLT MONK MONO MOOD MOON MOOR MOOT MORA MORE MORN MOSS MOST MOTE MOTH MOVE MUCH MUCK MUFF MUGS MULE MUMS MUSE MUSK MUST MUTE MYTH NAIL NAME NANA NAPE NAPS NARY NAVE NAVY NEAR NEAT NECK NEED NEON NEST NETS NEWS NEWT NEXT NICE NICK NIGH NINE NODE NODS NOIR NONE NOOK NOON NOPE NORM NOSE NOSH NOSY NOTE NOUN NOVA NUDE NUKE NULL NUMB NUNS NUTS OAKS OARS OATH OATS OBEY OBOE ODDS ODES ODOR OFFS OGLE OGRE OHMS OILS OKRA OLDS OMEN OMIT ONCE ONES ONLY ONTO OOZE OPAL OPEN OPTS OPUS ORAL ORBS ORCS OUCH OURS OUTS OVAL OVEN OVER OVUM OWED OWES OWLS OWNS PACE PACK PACT PADS PAGE PAIL PAIN PAIR PALE PALM PALS PANE PANG PANS PANT PAPA PARE PARK PART PASS PAST PATH PATS PAVE PAWN PAWS PAYS PEAK PEAL PEAR PEAS PEAT PECK PEED PEEK PEEL PEEP PEER PELT PENS PEON PERK PERM PERT PESO PEST PETS PEWS PHEW PICK PICS PIED PIER PIES PIGS PIKE PILE PILL PINE PING PINK PINS PINT PIPE PITA PITH PITS PITY PLAN PLAT PLAY PLEA PLEB PLOP PLOT PLOW PLOY PLUG PLUM PLUS PODS POEM POET POKE POLE POLL POLO POLY POND PONG PONY POOL POOP POOR POPE POPS PORE PORK PORT POSE POSH POST POTS POUR POUT PRAM PRAY PREP PREY PRIG PRIM PROD PROF PROP PROS PROW PUBS PUCK PUFF PUGS PUKE PULL PULP PUMA PUMP PUNK PUNS PUNT PUNY PUPA PUPS PURE PURR PUSH PUTS PUTT PYRE QUAD QUAY QUID QUIP QUIT QUIZ RACE RACK RACY RAFT RAGE RAGS RAID RAIL RAIN RAJA RAKE RAMP RAMS RAND RANG RANK RANT RAPS RARE RASH RASP RATE RATS RAVE RAYS RAZE READ REAL REAM REAP REAR REDO REDS REED REEF REEK REEL REFS REIN RELY REND RENT REPS REST RIBS RICE RICH RICK RIDE RIFF RIFT RIGS RILE RIME RIMS RIND RING RINK RIOT RIPE RIPS RISE RISK RITE ROAD ROAM ROAR ROBE ROCK RODE RODS ROLE ROLL ROMP ROOF ROOK ROOM ROOT ROPE ROSE ROSY ROTS ROUT ROVE ROWS RUBS RUBY RUDE RUFF RUGS RUIN RULE RUMP RUNE RUNG RUNS RUNT RUSE RUSH RUSK RUST SACK SACS SAFE SAGA SAGE SAID SAIL SAKE SALE SALT SAME SAND SANE SANG SANK SANS SARI SASH SATE SAVE SAYS SCAB SCAM SCAN SCAR SCUM SEAL SEAM SEAR SEAS SEAT SECT SEED SEEK SEEM SEEN SEEP SEER SEES SELF SELL SEMI SEND SENT SERF SETS SEWN SHAG SHAH SHAM SHAW SHED SHIN SHIP SHIV SHOD SHOE SHOO SHOP SHOT SHOW SHUN SHUT SICK SIDE SIFT SIGH SIGN SILK SILL SILO SINE SING SINK SINS SIRE SITE SITS SIZE SKEW SKID SKIM SKIN SKIP SKIS SKIT SLAB SLAG SLAM SLAP SLAT SLAW SLAY SLED SLEW SLID SLIM SLIP SLIT SLOB SLOG SLOP SLOT SLOW SLUG SLUM SLUR SMOG SMUG SMUT SNAG SNAP SNIP SNOW SNUG SOAK SOAP SOAR SOBS SOCK SODA SOFA SOFT SOIL SOLD SOLE SOLO SOMA SOME SONG SONS SOON SOOT SORE SORT SOUL SOUP SOUR SOUS SPAM SPAN SPAR SPAT SPEC SPED SPIN SPIT SPOT SPUD SPUN SPUR STAB STAG STAR STAY STEM STEP STEW STIR STOP STOW STUB STUD STUN SUBS SUCH SUCK SUDS SUED SUES SUET SUIT SULK SUMS SUNG SUNK SUNS SURE SURF SWAB SWAG SWAM SWAN SWAP SWAT SWAY SWIG SWIM SWUM SYNC TABS TACK TACT TAGS TAIL TAKE TALE TALK TALL TAME TAMP TANG TANK TAPE TAPS TARE TARN TART TASK TAXI TEAK TEAL TEAM TEAR TEAS TEAT TECH TEEN TEES TELL TEMP TEND TENS TENT TERM TERN TEST TEXT THAN THAT THAW THEE THEM THEN THEY THIN THIS THOU THUG THUS TICK TIDE TIDY TIED TIER TIES TIFF TILE TILL TILT TIME TINE TING TINS TINT TINY TIPS TIRE TOAD TOES TOFF TOFU TOGA TOIL TOLD TOLL TOMB TOME TONE TONG TONS TOOK TOOL TOON TOOT TOPS TORE TORN TORT TORY TOSS TOTE TOTS TOUR TOUT TOWN TOYS TRAM TRAP TRAY TREE TREK TREY TRIM TRIO TRIP TROD TROT TRUE TSAR TUBA TUBE TUBS TUCK TUFT TUGS TUNA TUNE TURF TURN TUTU TWEE TWIG TWIN TWIT TWOS TYKE TYPE TYPO TYRE UGLY ULNA UNDO UNIT UNTO UPON URGE URNS USED USER USES VAIL VAIN VALE VAMP VANE VANS VARY VASE VAST VATS VEAL VEER VEIL VEIN VENT VERB VERY VEST VETO VETS VIAL VICE VIEW VILE VINE VISA VITA VIVA VOID VOLE VOLT VOTE VOWS WADE WAFT WAGE WAGS WAIF WAIT WAKE WALK WALL WAND WANE WANT WARD WARE WARM WARN WARP WARS WART WASH WASP WATT WAVE WAVY WAYS WEAK WEAN WEAR WEBS WEDS WEED WEEK WEEP WEIR WELD WELL WELT WENT WEPT WERE WEST WHAT WHEN WHET WHEW WHEY WHIM WHIP WHIT WHOA WHOM WICK WIDE WIFE WIGS WILD WILE WILL WILT WIMP WIND WINE WING WINK WINS WIPE WIRE WIRY WISE WISH WISP WITH WITS WOES WOKE WOLF WOMB WONT WOOD WOOF WOOL WORD WORE WORK WORM WORN WOVE WRAP WREN WRIT WUSS YAMS YANK YARD YARN YAWN YEAH YEAR YELL YELP YOGA YOGI YOKE YOLK YORE YOUR YUAN YUCK YULE YURT ZANY ZEAL ZERO ZEST ZETA ZINC ZING ZIPS ZONE ZOOM ZOOS".split(" "));
+const POOL = "ABLE ACID ACNE ACRE AIDE AKIN ALLY AMEN AMID ANTI APEX ARCH AREA ARMY ATOM ATOP AUNT AUTO AWAY AXIS BABE BABY BACK BAIL BAIT BAKE BALD BALE BALL BAND BANG BANK BARE BARK BARN BASE BASH BASS BATH BEAM BEAN BEAR BEAT BECK BEEF BEER BELL BELT BEND BENT BEST BETA BIAS BIKE BILL BIND BIRD BITE BLAH BLOC BLOW BLUE BOAT BODY BOIL BOLD BOLT BOMB BOND BONE BOOK BOOM BOOT BORE BORN BOSS BOUT BOWL BREW BUCK BULB BULK BULL BUMP BURN BURY BUSH BUST BUSY BUTT BUZZ CAGE CAKE CALF CALL CALM CAMP CANE CAPE CARD CARE CART CASE CASH CAST CAVE CELL CENT CHAP CHAT CHEF CHEW CHIC CHIN CHIP CHOP CITE CITY CLAN CLAY CLIP CLUB CLUE COAL COAT CODE COIL COIN COKE COLA COLD COMA COME CONE COOK COOL COPE COPY CORD CORE CORK CORN CORP COST COUP COVE COZY CRAB CREW CROP CROW CUBE CULT CURB CURE CUTE DAME DAMP DANG DARE DARK DARN DASH DATA DATE DAWN DEAD DEAF DEAL DEAN DEAR DEBT DECK DEEP DEER DELL DENT DENY DESK DIAL DICE DIET DIME DING DIRE DIRT DISC DISH DISK DIVE DOCK DOLL DOME DOOM DOOR DOPE DOSE DOVE DOWN DRAG DRAW DREW DROP DRUG DRUM DUAL DUCK DUDE DUEL DUKE DULL DUMB DUMP DUST DUTY EARL EARN EASE EAST EASY ECHO EDGE EDIT ELSE ENVY EPIC EVIL EXAM EXIT FACE FACT FADE FAIL FAIR FAKE FALL FAME FARE FARM FAST FATE FEAR FEAT FEEL FELL FELT FEST FEUD FIAT FILE FILL FILM FIND FINE FIRE FIRM FISH FIST FIVE FLAG FLAT FLAW FLEE FLEW FLEX FLIP FLOW FOAM FOIL FOLD FOLK FOND FONT FOOD FOOL FOOT FORD FORK FORM FORT FOUL FOUR FREE FROG FUEL FULL FUND FUNK FURY FUSE FUSS GAIN GALA GAME GANG GATE GAZE GEAR GEEK GENE GIFT GIRL GIVE GLAD GLEN GLOW GLUE GOAL GOAT GOLD GOLF GOOD GORE GOWN GRAB GRAD GRAM GRAY GREW GREY GRID GRIM GRIP GROW GULF GURU HACK HAIL HAIR HALE HALF HALL HALO HALT HAND HARD HARE HARM HASH HATE HAUL HAWK HEAD HEAL HEAR HEAT HECK HEEL HEIR HELM HELP HERB HERD HERO HIDE HIGH HIKE HILL HINT HIRE HOLD HOLE HOLY HOME HOOD HOOK HOPE HORN HOSE HOST HOUR HUGE HULK HULL HUNG HUNT HURT HYMN ICON IDEA IDLE IDOL INCH IRIS IRON ISLE ITEM JACK JADE JAIL JAZZ JEAN JEEP JERK JOIN JOKE JUMP JUNE JUNK JURY KEEN KEEP KEPT KHAN KICK KILL KIND KING KISS KNEE KNIT KNOT KNOW LACE LACK LADY LAID LAKE LAMB LAME LAMP LAND LANE LAST LATE LAVA LAWN LAZY LEAD LEAF LEAK LEAN LEAP LEFT LEND LENS LENT LESS LEVY LIAR LICK LIFE LIFT LIKE LILY LIMB LIME LINE LINK LION LIST LIVE LOAD LOAN LOCK LOGO LONE LONG LOOK LOOP LORD LOSE LOSS LOST LOUD LOVE LUCK LUMP LUNG LURE LUST MAID MAIL MAIN MAKE MALE MALL MANY MARE MARK MART MASK MASS MATE MATH MAZE MEAL MEAN MEAT MEET MELT MEMO MENU MERE MESH MESS META MICE MIKE MILD MILE MILK MILL MIND MINE MINT MISS MIST MOCK MODE MOLD MOLE MONK MOOD MOON MOSS MOVE MUST MUTE MYTH NAIL NAME NAVY NEAR NEAT NECK NEON NEST NEWS NEXT NICE NICK NINE NODE NONE NOON NORM NOSE NOTE NOUN NOVA NUDE NULL OATH OBEY ONCE OPEN ORAL OVAL OVEN OVER PACE PACK PACT PAGE PAIN PAIR PALE PALM PAPA PARK PART PASS PAST PATH PEAK PEEK PEEL PEER PEST PICK PIER PIKE PILE PILL PINE PING PINK PINT PIPE PITY PLAN PLAY PLEA PLOT PLUG PLUS POEM POET POKE POLE POLL POLO POLY POND PONY POOL POOP POOR POPE PORK PORT POSE POST POUR PRAY PREP PREY PROP PUCK PULL PULP PUMP PUNK PURE PUSH QUAD QUIT QUIZ RACE RACK RAGE RAID RAIL RAIN RAMP RAND RANG RANK RANT RARE RASH RATE READ REAL REAR REEF REEL RELY RENT REST RICE RICH RIDE RIFT RING RIOT RIPE RISE RISK RITE ROAD ROAR ROCK RODE ROLE ROLL ROOF ROOM ROOT ROPE ROSE RUBY RUDE RUIN RULE RUSH RUST SACK SAFE SAGA SAGE SAIL SAKE SALE SALT SAME SAND SANE SANG SANK SAVE SCAM SCAN SCAR SCUM SEAL SEAT SEEK SEEM SEEN SELF SELL SEMI SEND SENT SHAW SHIN SHIP SHOE SHOP SHOT SHOW SHUT SICK SIDE SIGH SIGN SILK SING SINK SITE SIZE SKIN SKIP SLAM SLAP SLIM SLIP SLOT SLOW SNAP SNOW SOAK SOAP SOCK SODA SOFA SOFT SOIL SOLD SOLE SOLO SONG SOON SORE SORT SOUL SOUP SOUR SPAM SPAN SPIN SPIT SPOT SPUN SPUR STAB STAR STAY STEM STEP STIR STOP STUD SUCK SUIT SUNG SUNK SURE SURF SWAN SWAP SWAY SWIM SYNC TAIL TAKE TALE TALK TALL TANK TAPE TASK TAXI TEAM TEAR TECH TEEN TELL TEMP TEND TENT TERM TEST TEXT THIN TICK TIDE TIER TILE TILL TILT TIME TINY TIRE TOLD TOLL TOMB TONE TOOL TORE TORN TORY TOSS TOUR TOWN TRAP TRAY TREE TREK TRIM TRIO TRIP TRUE TUBE TUNA TUNE TURF TURN TWIN TYPE UGLY UNIT URGE USER VAIN VALE VARY VAST VEIL VEIN VENT VERB VEST VETO VICE VIEW VILE VINE VISA VOID VOTE WADE WAGE WAIT WAKE WALK WALL WANT WARD WARM WARN WARP WASH WATT WAVE WEAK WEAR WEEK WEST WHIP WHOA WIDE WIFE WILD WILL WIND WINE WING WIPE WIRE WISE WISH WOKE WOLF WOMB WOOD WOOL WORD WORE WORK WORM WORN WRAP YARD YARN YEAR YELL YOGA YUAN ZERO ZINC ZONE ZOOM".split(" ");           // common words used to create Daily and Endless puzzles
+const mkPack = (pack, base) => ([start, target, par, solution], index) =>
+  ({ id: base + index, pack, index, start, target, par, solution: solution.split(" ") });
+const PACKS = {
+  opposites: { name: "Opposites", levels: [["HIRE","FIRE",1,"HIRE FIRE"],["COME","GONE",2,"COME CONE GONE"],["EAST","WEST",3,"EAST FAST FEST WEST"],["JOYS","WOES",3,"JOYS TOYS TOES WOES"],["SEND","KEEP",3,"SEND SEED SEEP KEEP"],["THIS","THAT",3,"THIS THIN THAN THAT"],["RUDE","NICE",3,"RUDE RIDE RICE NICE"],["LIKE","HATE",3,"LIKE HIKE HAKE HATE"],["GRIM","GLAD",3,"GRIM GRAM GLAM GLAD"],["FOUL","FAIR",3,"FOUL FOIL FAIL FAIR"],["MOST","LESS",3,"MOST LOST LEST LESS"],["FINE","SICK",3,"FINE SINE SINK SICK"],["SINK","RISE",3,"SINK RINK RISK RISE"],["LOVE","HATE",4,"LOVE COVE CAVE HAVE HATE"],["NEAT","MESS",4,"NEAT NEST LEST LESS MESS"],["COLD","WARM",4,"COLD CORD WORD WARD WARM"],["GIVE","TAKE",4,"GIVE HIVE HAVE HAKE TAKE"],["WILD","TAME",4,"WILD WILE TILE TALE TAME"],["LOSE","FIND",4,"LOSE LONE LINE FINE FIND"],["RISE","FALL",4,"RISE RILE FILE FILL FALL"],["TALL","TINY",4,"TALL TILL TILE TINE TINY"],["LESS","MORE",4,"LESS LOSS LOSE LORE MORE"],["KIND","MEAN",4,"KIND MIND MEND MEAD MEAN"],["WELL","SICK",4,"WELL SELL SILL SILK SICK"],["HEAL","HARM",4,"HEAL HEAD HERD HARD HARM"],["HERE","GONE",4,"HERE MERE MORE GORE GONE"],["WINS","LOSS",4,"WINS TINS TONS TOSS LOSS"],["GIFT","DEBT",4,"GIFT LIFT LEFT DEFT DEBT"],["CALM","WILD",4,"CALM CALL WALL WILL WILD"],["SOFT","FIRM",4,"SOFT SORT FORT FORM FIRM"],["WENT","CAME",4,"WENT CENT CANT CANE CAME"],["MANY","SOME",4,"MANY MANE SANE SAME SOME"],["CALM","RAGE",4,"CALM PALM PALE PAGE RAGE"],["SINK","SOAR",4,"SINK SICK SOCK SOAK SOAR"],["DULL","KEEN",5,"DULL FULL FELL FEEL KEEL KEEN"],["WORK","REST",5,"WORK PORK PERK PERT PEST REST"],["PUSH","PULL",5,"PUSH HUSH HUSK HULK HULL PULL"],["BOLD","MEEK",5,"BOLD MOLD MELD MELT MEET MEEK"],["SAFE","RISK",5,"SAFE SANE SINE SINK RINK RISK"],["COOL","HEAT",5,"COOL COAL COAT BOAT BEAT HEAT"],["EASY","HARD",5,"EASY EASE BASE BARE HARE HARD"],["FACT","MYTH",5,"FACT FAST MAST MASH MATH MYTH"],["DAWN","DUSK",5,"DAWN DARN DARK DIRK DISK DUSK"],["LOSS","GAIN",5,"LOSS LASS LAWS LAWN LAIN GAIN"],["HEAD","TAIL",5,"HEAD HEAL TEAL TELL TALL TAIL"],["PEAK","BASE",5,"PEAK PERK PARK BARK BARE BASE"],["GOOD","VILE",5,"GOOD HOOD HOLD HOLE VOLE VILE"],["SURE","HAZY",5,"SURE CURE CARE HARE HAZE HAZY"],["TIDY","MESS",5,"TIDY TINY TINS TENS MENS MESS"],["WANT","NEED",5,"WANT RANT RENT REND REED NEED"],["HARD","SOFT",6,"HARD BARD BARE BORE SORE SORT SOFT"],["DEAD","LIVE",6,"DEAD HEAD HERD HERE HIRE HIVE LIVE"],["HUGE","TINY",6,"HUGE LUGE LUBE TUBE TUNE TINE TINY"],["PROS","CONS",6,"PROS PROP CROP COOP COOK CONK CONS"],["HIDE","SEEK",6,"HIDE BIDE BIDS BEDS BEES SEES SEEK"],["FAST","SLOW",6,"FAST CAST COST COOT SOOT SLOT SLOW"],["LOSE","GAIN",6,"LOSE LONE LANE LAND LAID LAIN GAIN"],["SINK","SWIM",6,"SINK SANK SAND SAID SKID SKIM SWIM"],["WEAK","FIRM",6,"WEAK PEAK PERK PORK FORK FORM FIRM"],["LIFT","DROP",6,"LIFT LOFT LOOT COOT COOP CROP DROP"],["REAL","FAKE",6,"REAL HEAL HELL HALL HALE HAKE FAKE"],["PLAY","WORK",6,"PLAY PLAT PEAT PERT PORT PORK WORK"],["NICE","MEAN",6,"NICE MICE MILE MILD MELD MEAD MEAN"],["PURE","FOUL",6,"PURE PORE FORE FORD FOOD FOOL FOUL"],["BIND","FREE",6,"BIND FIND FEND FEED FLED FLEE FREE"],["WISE","FOOL",6,"WISE WILE PILE POLE POLL POOL FOOL"],["RICH","POOR",7,"RICH RICE RILE PILE POLE POLL POOL POOR"],["HOPE","FEAR",7,"HOPE DOPE DOLE DOLL DELL DEAL DEAR FEAR"],["LAZY","BUSY",7,"LAZY LADY LADS LASS BASS BASH BUSH BUSY"],["STOP","MOVE",7,"STOP SHOP CHOP COOP CORP CORE MORE MOVE"],["SHOW","HIDE",7,"SHOW SHOT SOOT SORT SORE SIRE HIRE HIDE"],["KEEP","GIVE",7,"KEEP KEEL FEEL FELL FILL FILE FIVE GIVE"],["DIVE","SOAR",7,"DIVE LIVE LICE LICK SICK SOCK SOAK SOAR"],["SLIM","BULK",7,"SLIM SLAM SEAM BEAM BEAK BECK BUCK BULK"],["DAMP","ARID",9,"DAMP CAMP CARP WARP WART WAIT GAIT GRIT GRID ARID"],["TRUE","FAKE",9,"TRUE TREE THEE THEN TEEN TERN TARN TARE FARE FAKE"]].map(mkPack("opposites", 0)) },
+  links: { name: "Word links", levels: [["BAND","SONG",3,"BAND SAND SANG SONG"],["BANK","CARD",3,"BANK BARK BARD CARD"],["BULL","CALF",3,"BULL BALL CALL CALF"],["BUSH","ROSE",3,"BUSH RUSH RUSE ROSE"],["CARD","GAME",3,"CARD CARE CAME GAME"],["CASH","CARD",3,"CASH CASE CARE CARD"],["CATS","DOGS",3,"CATS COTS DOTS DOGS"],["CAVE","MINE",3,"CAVE CANE MANE MINE"],["COLT","FOAL",3,"COLT COAT COAL FOAL"],["CROP","CORN",3,"CROP COOP CORP CORN"],["DICE","GAME",3,"DICE DIME DAME GAME"],["FARM","BARN",3,"FARM WARM WARN BARN"],["FILM","ROLE",3,"FILM FILE RILE ROLE"],["HOME","SOFA",3,"HOME SOME SOMA SOFA"],["LINK","SITE",3,"LINK SINK SINE SITE"],["MINT","LIME",3,"MINT MINE LINE LIME"],["NOTE","TUNE",3,"NOTE TOTE TONE TUNE"],["PIGS","HOGS",3,"PIGS DIGS DOGS HOGS"],["RING","TONE",3,"RING TING TONG TONE"],["SAVE","CASH",3,"SAVE CAVE CASE CASH"],["SEAT","REST",3,"SEAT BEAT BEST REST"],["SHOE","BOOT",3,"SHOE SHOT SOOT BOOT"],["SONG","TUNE",3,"SONG TONG TONE TUNE"],["TILE","WALL",3,"TILE WILE WILL WALL"],["TIME","DATE",3,"TIME DIME DAME DATE"],["WARM","SAND",3,"WARM WARD WAND SAND"],["WAVE","TIDE",3,"WAVE WADE WIDE TIDE"],["WEEK","YEAR",3,"WEEK WEAK WEAR YEAR"],["WING","BIRD",3,"WING WIND BIND BIRD"],["BALL","GAME",4,"BALL TALL TALE TAME GAME"],["BATS","BALL",4,"BATS BANS BAND BALD BALL"],["BEAR","PAWS",4,"BEAR PEAR PEAS PEWS PAWS"],["BEER","MALT",4,"BEER BEET MEET MELT MALT"],["BELL","TIME",4,"BELL TELL TILL TILE TIME"],["BIRD","SONG",4,"BIRD BIND BOND BONG SONG"],["BOOT","SOCK",4,"BOOT LOOT LOOK LOCK SOCK"],["CASH","BANK",4,"CASH BASH BASE BANE BANK"],["CAVE","BATS",4,"CAVE HAVE HATE HATS BATS"],["COAT","VEST",4,"COAT BOAT BEAT BEST VEST"],["COST","SAVE",4,"COST CAST CASE CAVE SAVE"],["DAWN","NOON",4,"DAWN DOWN GOWN GOON NOON"],["DISK","FILE",4,"DISK RISK RISE RILE FILE"],["DOGS","BARK",4,"DOGS BOGS BAGS BARS BARK"],["FILE","SAVE",4,"FILE BILE BALE SALE SAVE"],["FIRE","WOOD",4,"FIRE WIRE WORE WORD WOOD"],["FUEL","FIRE",4,"FUEL FULL FILL FILE FIRE"],["GOAL","POST",4,"GOAL COAL COAT COST POST"],["GOLF","BALL",4,"GOLF GULF GULL BULL BALL"],["HARE","TAIL",4,"HARE MARE MARL MAIL TAIL"],["HIKE","HILL",4,"HIKE BIKE BILE BILL HILL"],["HILL","PEAK",4,"HILL HELL HEAL PEAL PEAK"],["HOME","TOWN",4,"HOME TOME TORE TORN TOWN"],["ITEM","SHOP",4,"ITEM STEM STEP STOP SHOP"],["LINE","TEXT",4,"LINE TINE TINT TENT TEXT"],["MICE","CATS",4,"MICE MACE MATE MATS CATS"],["MILK","CAKE",4,"MILK MILE MALE MAKE CAKE"],["MOVE","GAME",4,"MOVE COVE CAVE GAVE GAME"],["MUMS","DADS",4,"MUMS BUMS BUDS DUDS DADS"],["PACK","HERD",4,"PACK HACK HARK HARD HERD"],["PAGE","WORD",4,"PAGE WAGE WARE WORE WORD"],["PINK","ROSE",4,"PINK RINK RISK RISE ROSE"],["POST","CARD",4,"POST COST CAST CART CARD"],["RACE","LAPS",4,"RACE MACE MACS MAPS LAPS"],["ROCK","SAND",4,"ROCK SOCK SACK SANK SAND"],["ROCK","CAVE",4,"ROCK RACK RACE RAVE CAVE"],["SAIL","SHIP",4,"SAIL SAID SKID SKIP SHIP"],["SAND","DUNE",4,"SAND SANE SINE DINE DUNE"],["SEND","MAIL",4,"SEND SAND SAID MAID MAIL"],["SILK","LACE",4,"SILK SICK LICK LACK LACE"],["SOAP","FOAM",4,"SOAP SOAR ROAR ROAM FOAM"],["SOIL","ROOT",4,"SOIL COIL COOL COOT ROOT"],["SOLO","BAND",4,"SOLO SOLD BOLD BALD BAND"],["TENT","CAVE",4,"TENT CENT CANT CANE CAVE"],["VASE","ROSE",4,"VASE VALE VOLE ROLE ROSE"],["WALL","GATE",4,"WALL HALL HALE HATE GATE"],["WORD","LINE",4,"WORD LORD LORE LONE LINE"],["YULE","TIDE",4,"YULE MULE MILE TILE TIDE"],["BALL","GOAL",5,"BALL FALL FAIL FOIL FOAL GOAL"],["BEES","HIVE",5,"BEES BEDS BIDS BIDE HIDE HIVE"],["BELT","SHOE",5,"BELT BOLT BOOT SOOT SHOT SHOE"],["BIRD","NEST",5,"BIRD BIND BEND BENT BEST NEST"],["BLUE","GRAY",5,"BLUE GLUE GLUM GLAM GRAM GRAY"],["BOAT","RAFT",5,"BOAT BEAT BENT RENT RANT RAFT"],["CAMP","TENT",5,"CAMP CARP CART CANT CENT TENT"],["CARD","DECK",5,"CARD BARD BARK BACK BECK DECK"],["CARD","SHOP",5,"CARD CORD CORP COOP CHOP SHOP"],["CHIP","CODE",5,"CHIP CHOP COOP CORP CORE CODE"],["COAL","FIRE",5,"COAL FOAL FOAM FORM FIRM FIRE"],["CODE","DATA",5,"CODE MODE MADE MATE DATE DATA"],["COIN","CASH",5,"COIN CORN CORE CARE CASE CASH"],["COOK","MEAL",5,"COOK COOT MOOT MOAT MEAT MEAL"],["COOK","CHEF",5,"COOK COOP CHOP CHOW CHEW CHEF"],["CORN","RICE",5,"CORN MORN MORE MIRE MICE RICE"],["CORN","MALT",5,"CORN MORN MOAN MOAT MOLT MALT"],["COWS","MILK",5,"COWS CONS CONK MONK MINK MILK"],["DESK","PENS",5,"DESK DUSK DUNK PUNK PUNS PENS"],["DISH","CUPS",5,"DISH DISS DIES DUES CUES CUPS"],["DOCK","PORT",5,"DOCK DECK PECK PERK PORK PORT"],["FACE","HEAD",5,"FACE FARE HARE HERE HERD HEAD"],["FUEL","TANK",5,"FUEL FULL FALL TALL TALK TANK"],["GEMS","RUBY",5,"GEMS GUMS SUMS SUBS RUBS RUBY"],["HAIR","SKIN",5,"HAIR LAIR LAID SAID SKID SKIN"],["HAND","FOOT",5,"HAND BAND BOND FOND FOOD FOOT"],["HARP","BELL",5,"HARP HARD BARD BALD BALL BELL"],["HAZE","MIST",5,"HAZE MAZE MALE MALT MAST MIST"],["HERO","FILM",5,"HERO HERE HIRE FIRE FILE FILM"],["HOME","NEST",5,"HOME HOSE LOSE LOST LEST NEST"],["HUNT","BEAR",5,"HUNT RUNT RENT BENT BEAT BEAR"],["KICK","BALL",5,"KICK HICK HACK BACK BALK BALL"],["KING","PAWN",5,"KING PING PANG PANS PAWS PAWN"],["KING","LORD",5,"KING KIND FIND FOND FORD LORD"],["LAKE","POND",5,"LAKE BAKE BANE BONE BOND POND"],["LANE","ROAD",5,"LANE LONE LORE LORD LOAD ROAD"],["LEAF","STEM",5,"LEAF LEAK LEEK SEEK SEEM STEM"],["MAIL","POST",5,"MAIL MALL MALT MOLT MOST POST"],["MARE","FOAL",5,"MARE FARE FORE FORM FOAM FOAL"],["MARK","TEST",5,"MARK PARK PERK PERT PEST TEST"],["MATH","SUMS",5,"MATH MATS MAGS MUGS MUMS SUMS"],["MEAT","BONE",5,"MEAT BEAT BENT BEND BOND BONE"],["MENU","DISH",5,"MENU MENS MESS MISS DISS DISH"],["MOSS","ROCK",5,"MOSS BOSS BOOS BOOK ROOK ROCK"],["MOTH","WING",5,"MOTH MOTE MITE MINE WINE WING"],["NOSE","LIPS",5,"NOSE HOSE HOPE HOPS HIPS LIPS"],["OATS","CORN",5,"OATS BATS BARS BARN BORN CORN"],["PEAR","PLUM",5,"PEAR SEAR SEAM SLAM SLUM PLUM"],["POEM","BOOK",5,"POEM POET POUT BOUT BOOT BOOK"],["READ","BOOK",5,"READ BEAD BEAT BOAT BOOT BOOK"],["RENT","HOME",5,"RENT GENT GENE GONE HONE HOME"],["RING","GOLD",5,"RING WING WIND WILD GILD GOLD"],["ROAD","TOWN",5,"ROAD GOAD GOOD GOON TOON TOWN"],["SAIL","BOAT",5,"SAIL SOIL COIL COAL COAT BOAT"],["SALE","COST",5,"SALE BALE BASE CASE CAST COST"],["SEED","TREE",5,"SEED FEED FLED FLEE FREE TREE"],["SEED","CORN",5,"SEED SEEN TEEN TERN TORN CORN"],["SHIP","BOAT",5,"SHIP CHIP CHAP CHAT COAT BOAT"],["SHIP","PORT",5,"SHIP SHOP SHOT SOOT SORT PORT"],["SOFA","SEAT",5,"SOFA SOFT SOOT SLOT SLAT SEAT"],["SOUP","STEW",5,"SOUP SOAP SLAP SLAW SLEW STEW"],["SURF","WAVE",5,"SURF SURE CURE CARE WARE WAVE"],["TEXT","CALL",5,"TEXT TEAT TEAL TELL CELL CALL"],["TEXT","BOOK",5,"TEXT TEAT BEAT BOAT BOOT BOOK"],["TIDE","MOON",5,"TIDE TIRE MIRE MORE MORN MOON"],["TOWN","HALL",5,"TOWN TOON TOOL TOLL TALL HALL"],["WIND","GUST",5,"WIND MIND MINT MIST GIST GUST"],["WOOL","SILK",5,"WOOL POOL POLL PILL SILL SILK"],["WORD","LIST",5,"WORD LORD LORE LOSE LOST LIST"],["WORK","DESK",5,"WORK PORK PERK PECK DECK DESK"],["ARMS","LEGS",6,"ARMS AIMS RIMS RAMS RAGS LAGS LEGS"],["BABY","TEEN",6,"BABY BABE BARE TARE TARN TERN TEEN"],["BEAN","RICE",6,"BEAN BEAK PEAK PECK PICK RICK RICE"],["BELL","RING",6,"BELL SELL SILL SILK SINK RINK RING"],["BOAT","LAKE",6,"BOAT COAT COST CAST CASE CAKE LAKE"],["BONE","SKIN",6,"BONE BANE SANE SAND SAID SKID SKIN"],["BOOK","PAGE",6,"BOOK COOK CONK CONE CANE PANE PAGE"],["BOWL","DISH",6,"BOWL BOWS BOGS DOGS DIGS DISS DISH"],["BULB","SEED",6,"BULB BULL FULL FELL FEEL FEED SEED"],["CAST","FILM",6,"CAST FAST FEST FELT FELL FILL FILM"],["CHAT","CALL",6,"CHAT THAT TEAT TEAL TELL CELL CALL"],["COAL","MINE",6,"COAL COOL COOK CONK MONK MINK MINE"],["COLD","SNOW",6,"COLD COLT COOT SOOT SHOT SHOW SNOW"],["DEEP","BLUE",6,"DEEP DEED FEED FLED FLEE FLUE BLUE"],["DEER","HUNT",6,"DEER BEER BEET BENT RENT RUNT HUNT"],["DIVE","DEEP",6,"DIVE DIRE DIRT DIET DIED DEED DEEP"],["DUCK","SWAN",6,"DUCK SUCK SOCK SOAK SOAP SWAP SWAN"],["DUET","SOLO",6,"DUET DUEL DULL PULL POLL POLO SOLO"],["DUKE","EARL",6,"DUKE PUKE PURE PARE MARE MARL EARL"],["EYES","EARS",6,"EYES BYES BEES BEGS BAGS BARS EARS"],["FARM","CROP",6,"FARM HARM HARP CARP CORP COOP CROP"],["FERN","LEAF",6,"FERN KERN KEEN BEEN BEAN LEAN LEAF"],["FISH","LAKE",6,"FISH DISH DASH BASH BASE BAKE LAKE"],["FORK","DISH",6,"FORK PORK PARK DARK DIRK DISK DISH"],["GIFT","CARD",6,"GIFT LIFT LIST LAST CAST CART CARD"],["GOLD","RICH",6,"GOLD HOLD HOLE ROLE RILE RICE RICH"],["HALL","ROOM",6,"HALL MALL MALT MOLT MOOT ROOT ROOM"],["HAWK","DOVE",6,"HAWK HACK RACK RACE RAVE ROVE DOVE"],["HEAT","WAVE",6,"HEAT BEAT BENT WENT WANT WANE WAVE"],["HOGS","FARM",6,"HOGS BOGS BAGS WAGS WARS WARM FARM"],["HORN","BULL",6,"HORN BORN BARN BARD BALD BALL BULL"],["HOUR","WEEK",6,"HOUR DOUR DOER DEER LEER LEEK WEEK"],["JUMP","ROPE",6,"JUMP DUMP DAMP DAME DOME DOPE ROPE"],["LAMP","BULB",6,"LAMP LUMP PUMP PULP PULL BULL BULB"],["LIME","PEAR",6,"LIME LICE LICK PICK PECK PEAK PEAR"],["LOAF","CAKE",6,"LOAF LOAD LORD CORD CARD CARE CAKE"],["MIST","RAIN",6,"MIST MAST MALT MALL MAIL RAIL RAIN"],["MOON","STAR",6,"MOON BOON BOOT BOAT BOAR SOAR STAR"],["NOON","DUSK",6,"NOON MOON MOOT MOST MUST DUST DUSK"],["OARS","BOAT",6,"OARS BARS BAGS BOGS BOOS BOOT BOAT"],["PAWN","MOVE",6,"PAWN DAWN DARN DARE MARE MORE MOVE"],["POEM","LINE",6,"POEM POET PORT PORE LORE LONE LINE"],["POOL","LAKE",6,"POOL TOOL TOLL TALL TALE TAKE LAKE"],["REEF","FISH",6,"REEF BEEF BEET BEST FEST FIST FISH"],["RICE","BOWL",6,"RICE RIDE RODE RODS ROWS BOWS BOWL"],["ROOF","TILE",6,"ROOF WOOF WOOL TOOL TOLL TILL TILE"],["ROOK","PAWN",6,"ROOK TOOK TOON TOWN DOWN DAWN PAWN"],["ROOM","HOME",6,"ROOM LOOM LOOT LOST HOST HOSE HOME"],["SHOP","SALE",6,"SHOP SHOT SOOT SORT SORE SOLE SALE"],["SHOP","MALL",6,"SHOP SHOT SOOT MOOT MOLT MALT MALL"],["SOCK","SHOE",6,"SOCK LOCK LOOK LOOT SOOT SHOT SHOE"],["STAR","FILM",6,"STAR SEAR SEAL SELL FELL FILL FILM"],["SWIM","POOL",6,"SWIM SLIM SLIP SLOP PLOP POOP POOL"],["TANK","FISH",6,"TANK DANK DUNK DUSK DISK DISH FISH"],["TEAM","GAME",6,"TEAM TERM TERN TARN TARE TAME GAME"],["TOUR","BAND",6,"TOUR SOUR SOUS SONS SANS BANS BAND"],["TOYS","GIFT",6,"TOYS TONS TINS TINT TILT GILT GIFT"],["TUBA","HORN",6,"TUBA TUNA TUNE TONE TORE TORN HORN"],["WALK","PATH",6,"WALK BALK BANK BANS PANS PATS PATH"],["WINE","BEER",6,"WINE PINE PINS PIES PIER BIER BEER"],["WOLF","PACK",6,"WOLF WOOF HOOF HOOK HOCK HACK PACK"],["YEAR","TIME",6,"YEAR TEAR TEAL TELL TILL TILE TIME"],["BARK","TREE",7,"BARK BARN TARN TERN TEEN THEN THEE TREE"],["BATH","SOAP",7,"BATH BATS BETS SETS SEAS SEAR SOAR SOAP"],["BELL","DRUM",7,"BELL BELT BEAT BRAT BRAG DRAG DRUG DRUM"],["BIKE","ROAD",7,"BIKE HIKE HIRE HERE HERD HEAD READ ROAD"],["CLAW","PAWS",7,"CLAW FLAW FLAT PLAT PEAT PEAS PEWS PAWS"],["CLAY","VASE",7,"CLAY FLAY FLAT FEAT FEST VEST VAST VASE"],["CLUB","TEAM",7,"CLUB CLUE GLUE GLUM SLUM SLAM SEAM TEAM"],["COMB","HAIR",7,"COMB COME HOME HOLE HALE HALL HAIL HAIR"],["CROW","NEST",7,"CROW PROW PLOW PLOT PLAT PEAT NEAT NEST"],["DATE","YEAR",7,"DATE FATE FATS PATS PETS PEAS PEAR YEAR"],["DAYS","WEEK",7,"DAYS BAYS BAGS BEGS BEES SEES SEEK WEEK"],["DECK","SHIP",7,"DECK DOCK SOCK SOAK SOAP SLAP SLIP SHIP"],["DEER","FAWN",7,"DEER PEER PEAR PEAS PEWS PAWS PAWN FAWN"],["DESK","LAMP",7,"DESK DISK RISK RISE RIME LIME LAME LAMP"],["DOOR","GATE",7,"DOOR MOOR MOOD MOLD MOLE MALE MATE GATE"],["FISH","CRAB",7,"FISH FIST FIAT FLAT FLAW CLAW CRAW CRAB"],["FROG","LEAP",7,"FROG FLOG FLAG FLAT FEAT HEAT HEAP LEAP"],["GOAT","LAMB",7,"GOAT COAT COST CAST CASE CAME LAME LAMB"],["GROW","TALL",7,"GROW CROW CROP COOP COOL TOOL TOLL TALL"],["JADE","RUBY",7,"JADE BADE BANE BANS BUNS RUNS RUBS RUBY"],["KICK","GOAL",7,"KICK HICK HOCK HOOK COOK COOL COAL GOAL"],["KNEE","SHIN",7,"KNEE KNEW KNOW SNOW SHOW SHOP SHIP SHIN"],["LAMB","WOOL",7,"LAMB LAME TAME TALE TALL TOLL TOOL WOOL"],["LAWN","WEED",7,"LAWN YAWN YARN YARD HARD HERD HEED WEED"],["LION","BEAR",7,"LION LIEN LIED DIED DEED DEAD BEAD BEAR"],["PAIR","TWIN",7,"PAIR LAIR LAIN LOIN COIN CHIN THIN TWIN"],["RAIN","SNOW",7,"RAIN RAID SAID SLID SLED SLEW SLOW SNOW"],["ROAD","PATH",7,"ROAD READ REAL PEAL PEAS PETS PATS PATH"],["SNOW","HAIL",7,"SNOW SLOW SLEW SLED SLID SAID SAIL HAIL"],["SOCK","PAIR",7,"SOCK SACK BACK BALK BALL BAIL PAIL PAIR"],["SOLO","PAIR",7,"SOLO POLO POLL TOLL TALL TAIL PAIL PAIR"],["SWIM","LAKE",7,"SWIM SKIM SKID SAID LAID LAND LANE LAKE"],["TAIL","FISH",7,"TAIL FAIL FALL FELL FELT FEST FIST FISH"],["TOWN","CITY",7,"TOWN TORN CORN CORE CURE CUTE CITE CITY"],["TREE","LEAF",7,"TREE THEE THEN TEEN BEEN BEAN LEAN LEAF"],["WASH","SOAP",7,"WASH WASP WARP CARP CORP COUP SOUP SOAP"],["WISH","STAR",7,"WISH FISH FIST FEST FEAT SEAT SEAR STAR"],["WOLF","BEAR",7,"WOLF GOLF GOLD BOLD BOND BEND BEAD BEAR"],["WOOD","TREE",7,"WOOD GOOD GOAD GRAD GRAY TRAY TREY TREE"],["DRUM","BASS",8,"DRUM DRUG DRAG BRAG BRAS BIAS BINS BANS BASS"],["FROG","TOAD",8,"FROG GROG GROW GREW GREY GRAY GRAD GOAD TOAD"],["FROG","POND",8,"FROG FLOG SLOG SLOT SOOT FOOT FONT FOND POND"],["GOLD","RUBY",8,"GOLD BOLD BALD BAND BANS BUNS RUNS RUBS RUBY"],["GOLF","CLUB",8,"GOLF GOLD GOAD GLAD GLAM GLUM GLUE CLUE CLUB"],["KILN","CLAY",8,"KILN KILL FILL FELL FELT FEAT FLAT FLAY CLAY"],["LIST","ITEM",8,"LIST FIST FEST FEAT SEAT SEAM SEEM STEM ITEM"],["OWLS","NEST",8,"OWLS OWES EWES EYES BYES BEES BEET BEST NEST"],["PINE","TREE",8,"PINE FINE FIND FEND FEED FLED FLEE FREE TREE"],["PLAY","GAME",8,"PLAY PLAT PEAT PERT PART CART CARE CAME GAME"],["PLUM","DATE",8,"PLUM SLUM SLIM SLID SAID SAND SANE SATE DATE"],["PUMA","LION",8,"PUMA PUPA PUPS PUGS PIGS PIES LIES LIEN LION"],["ROSE","STEM",8,"ROSE LOSE LOSS TOSS TOES TEES SEES SEEM STEM"],["SWAN","LAKE",8,"SWAN SWAP SOAP SOAK SOCK LOCK LACK LACE LAKE"],["SWIM","DIVE",8,"SWIM SKIM SKID SAID SAND SANE SINE DINE DIVE"],["TRAY","CUPS",8,"TRAY BRAY BRAS BIAS BINS PINS PUNS PUPS CUPS"],["TREE","BUSH",8,"TREE FREE FRET FRAT BRAT BEAT BEST BUST BUSH"],["WOLF","LAMB",8,"WOLF GOLF GOLD SOLD SOLE SALE SAME LAME LAMB"],["WRAP","GIFT",8,"WRAP TRAP TRAY FRAY FRAT FIAT FIST GIST GIFT"],["LION","LAMB",9,"LION LIEN LIES DIES DIGS JIGS JAGS JAMS JAMB LAMB"],["OAKS","TREE",9,"OAKS OARS BARS BARN TARN TERN TEEN THEN THEE TREE"],["PALM","TREE",9,"PALM PALE TALE TARE TARN TERN TEEN THEN THEE TREE"],["SMOG","CITY",9,"SMOG SLOG SLOT SOOT SORT SORE SIRE SITE CITE CITY"]].map(mkPack("links", 1000)) },
+};
+const LEVEL_BY_ID = new Map();
+Object.values(PACKS).forEach(p => p.levels.forEach(l => LEVEL_BY_ID.set(l.id, l)));
+
+// ---------- Word engine ----------
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const diffCount = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+const changedIndex = (a, b) => { let idx = -1; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { if (idx >= 0) return -1; idx = i; } return idx; };
+function neighbors(word) {
+  const out = [];
+  for (let i = 0; i < word.length; i++) for (const c of ALPHABET) {
+    if (c === word[i]) continue;
+    const w = word.slice(0, i) + c + word.slice(i + 1);
+    if (WORDS.has(w)) out.push(w);
+  }
+  return out;
+}
+function shortestPath(start, target, avoid = new Set()) {
+  if (start === target) return [start];
+  const prev = new Map(), seen = new Set(avoid); seen.add(start);
+  const queue = [start];
+  for (let head = 0; head < queue.length; head++) {
+    const w = queue[head];
+    for (const n of neighbors(w)) {
+      if (seen.has(n)) continue;
+      seen.add(n); prev.set(n, w);
+      if (n === target) { const path = [n]; let c = n; while (prev.has(c)) { c = prev.get(c); path.push(c); } return path.reverse(); }
+      queue.push(n);
+    }
+  }
+  return null;
+}
+function starsFor(steps, par, hints) {
+  let s = steps <= par ? 3 : steps <= par + 2 ? 2 : 1;
+  if (hints >= 3) s = 1; else if (hints > 0) s = Math.min(s, 2);
+  return s;
+}
+
+// ---------- Puzzle generator ----------
+// Must stay identical to the Android app's PuzzleGenerator so the Daily Drow is the same everywhere.
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return {
+    next() { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s; },
+    rand(n) { return (this.next() >>> 8) % n; },
+  };
+}
+function distancesFrom(start, maxDepth) {
+  const d = new Map([[start, 0]]), queue = [start];
+  for (let head = 0; head < queue.length; head++) {
+    const w = queue[head], k = d.get(w);
+    if (k >= maxDepth) continue;
+    for (const n of neighbors(w)) if (!d.has(n)) { d.set(n, k + 1); queue.push(n); }
+  }
+  return d;
+}
+function generatePuzzle(seed, minPar, maxPar) {
+  const rng = makeRng(seed); rng.next(); rng.next();
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const start = POOL[rng.rand(POOL.length)];
+    const d = distancesFrom(start, maxPar);
+    const options = POOL.filter(w => { const k = d.get(w); return k !== undefined && k >= minPar && k <= maxPar; });
+    if (options.length) { const target = options[rng.rand(options.length)]; return { start, target, par: d.get(target) }; }
+  }
+  return null;
+}
+const DIFFICULTY = { easy: [3, 4, "Easy"], medium: [5, 6, "Medium"], hard: [7, 9, "Hard"] };
+const DAILY_RANGE = [5, 7];
+const LAUNCH_DAY = Math.floor(Date.UTC(2026, 11, 4) / 86400000);   // Daily Drow #1
+const todayNumber = () => Math.floor(Date.now() / 86400000);       // UTC day: same worldwide
+const withSolution = l => ({ ...l, solution: shortestPath(l.start, l.target) || [l.start, l.target] });
+function dailyLevel(day) {
+  const g = generatePuzzle(day, DAILY_RANGE[0], DAILY_RANGE[1]);
+  return withSolution({ id: 100000 + day, pack: "daily", day, number: day - LAUNCH_DAY + 1, ...g });
+}
+function endlessLevel(diff) {
+  const [mn, mx] = DIFFICULTY[diff];
+  const g = generatePuzzle(Math.floor(Math.random() * 2147483647), mn, mx);
+  return withSolution({ id: -1, pack: "endless", diff, ...g });
+}
+
+// ---------- Saved progress (per browser) ----------
+// Drow keeps its own save data so it can run alongside the older test site on the same domain.
+const STORE_KEY = "drow.progress.v1";
+const OLD_KEY = "antonymLadder.progress.v1";   // the earlier test version: copy its stars over once
+let progress = {};
+try {
+  const saved = localStorage.getItem(STORE_KEY);
+  if (saved) progress = JSON.parse(saved) || {};
+  else {
+    const old = JSON.parse(localStorage.getItem(OLD_KEY) || "{}") || {};
+    for (const [k, v] of Object.entries(old)) if (/^\d+$/.test(k) && +k < 1000 && v && typeof v.stars === "number") progress[k] = v;
+    localStorage.setItem(STORE_KEY, JSON.stringify(progress));
+  }
+} catch (e) { progress = {}; }
+const saveProgress = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)); } catch (e) {} };
+const isUnlocked = l => l.index === 0 || !!progress[PACKS[l.pack].levels[l.index - 1].id];
+function recordEndless(diff) {
+  const e = progress.endless || (progress.endless = {});
+  e[diff] = (e[diff] || 0) + 1; saveProgress(); return false;
+}
+function dailyStreak() {
+  let day = todayNumber(), n = 0;
+  if (!progress[100000 + day]) day--;              // today not played yet: count up to yesterday
+  while (progress[100000 + day]) { n++; day--; }
+  return n;
+}
+function recordResult(id, steps, stars) {
+  const old = progress[id];
+  if (!old) { progress[id] = { bestSteps: steps, stars }; saveProgress(); return true; }
+  const better = steps < old.bestSteps || stars > old.stars;
+  progress[id] = { bestSteps: Math.min(old.bestSteps, steps), stars: Math.max(old.stars, stars) };
+  saveProgress();
+  return better;
+}
+
+// ---------- Game state ----------
+let game = null;
+const $ = id => document.getElementById(id);
+const plural = n => n === 1 ? "" : "s";
+const starHTML = n => [0, 1, 2].map(i => i < n ? "★" : '<span class="off">☆</span>').join("");
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+function newGame(level) {
+  return { level, ladder: [level.start], msg: "Type your next word, changing just one letter.", err: false, ok: false, hints: 0, hinted: null, solved: false };
+}
+const current = () => game.ladder[game.ladder.length - 1];
+const steps = () => game.ladder.length - 1;
+
+function say(text, err = false, ok = false) { game.msg = text; game.err = err; game.ok = ok; }
+function reject(text) {
+  say(text, true); buzz(60);
+  const t = $("entry"); t.classList.remove("shake"); void t.offsetWidth; t.classList.add("shake");
+}
+
+// ---------- Letter boxes ----------
+const boxes = () => [...document.querySelectorAll(".box-in")];
+const typed = () => boxes().map(b => b.value.toUpperCase()).join("");
+function setTyped(word) { boxes().forEach((b, i) => { b.value = word[i] || ""; }); markBoxes(); }
+function clearBoxes(focus = true) { setTyped(""); if (focus) boxes()[0].focus(); }
+// Live feedback while typing: blue = changed letter, red = more than one changed, green text = matches target.
+function markBoxes() {
+  if (!game) return;
+  const cur = current(), tgt = game.level.target, bs = boxes();
+  const changed = bs.filter((b, i) => b.value && b.value.toUpperCase() !== cur[i]).length;
+  bs.forEach((b, i) => {
+    const v = b.value.toUpperCase();
+    b.placeholder = cur[i];
+    const isChanged = v && v !== cur[i];
+    b.classList.toggle("changed", !!isChanged && changed === 1);
+    b.classList.toggle("bad", !!isChanged && changed > 1);
+    b.classList.toggle("m", !!v && v === tgt[i]);
+  });
+}
+function checkEntry() {
+  if (!game || game.solved) return;
+  const word = typed(), cur = current();
+  if (word.length < 4 || !/^[A-Z]{4}$/.test(word)) { reject("Fill in all 4 boxes with letters."); return render(); }
+  const n = diffCount(cur, word);
+  if (n === 0) { reject(`That's your current word. Change one letter of ${cur}.`); return render(); }
+  if (n > 1) { reject(`Too many changes: you changed ${n} letters. Only change one letter at a time.`); return render(); }
+  if (!WORDS.has(word)) { reject(`${word} isn't in the dictionary. Try another word.`); return render(); }
+  if (game.ladder.includes(word)) { reject(`You've already used ${word}. Try a different word.`); return render(); }
+  submit(word);
+}
+function submit(word) {
+  const cur = current(), L = game.level;
+  if (diffCount(cur, word) !== 1 || !WORDS.has(word) || game.ladder.includes(word)) return checkEntry();
+  {
+    game.ladder.push(word); game.hinted = null; buzz(10);
+    if (word === L.target) {
+      game.solved = true; clearBoxes(false);
+      say(`Solved in ${steps()} step${plural(steps())}!`, false, true);
+      const stars = starsFor(steps(), L.par, game.hints);
+      const best = L.pack === "endless" ? recordEndless(L.diff) : recordResult(L.id, steps(), stars);
+      render();
+      setTimeout(() => showWin(stars, best), 550);
+      return;
+    }
+    const left = diffCount(word, L.target);
+    say(`✓ ${word} is a word! ${left} letter${plural(left)} still ${left === 1 ? "differs" : "differ"} from ${L.target}.`, false, true);
+    clearBoxes();
+  }
+  render();
+}
+function undo() {
+  if (game.solved || game.ladder.length < 2) return;
+  game.ladder.pop(); game.hinted = null; say(`Back to ${current()}.`); clearBoxes(); render();
+}
+function rewind(i) {
+  if (game.solved || i >= game.ladder.length - 1) return;
+  game.ladder.length = i + 1; game.hinted = null; say(`Back to ${current()}.`); clearBoxes(); render();
+}
+function hint() {
+  if (game.solved) return;
+  const used = new Set(game.ladder.slice(0, -1));
+  const path = shortestPath(current(), game.level.target, used);
+  if (!path || path.length < 2) { reject("No route from here without reusing a word. Try Undo."); return render(); }
+  const next = path[1], left = path.length - 1;
+  game.hints++; game.hinted = next; setTyped(next);
+  say(`Hint: try ${next}, then press Submit. Best finish from here: ${left} more step${plural(left)}.`);
+  render();
+}
+
+// ---------- Rendering ----------
+let currentPack = "opposites";
+function renderLevels() {
+  // Daily card
+  const today = todayNumber(), daily = dailyLevel(today), rec = progress[daily.id], streak = dailyStreak();
+  const ms = 86400000 - (Date.now() % 86400000), hrs = Math.floor(ms / 3600000), mins = Math.floor(ms % 3600000 / 60000);
+  $("daily-card").innerHTML = `
+    <h3>📅 Daily Drow #${daily.number}</h3>
+    <p>Today's puzzle is the same for everyone in the world.</p>
+    <div class="pair"><span class="s">${daily.start}</span> <span class="arrow">→</span> <span class="t">${daily.target}</span></div>
+    <div class="meta">Par ${daily.par}${streak ? ` · 🔥 ${streak}-day streak` : ""}</div>
+    <div class="row">
+      <span class="meta">${rec ? `Solved <span class="stars">${starHTML(rec.stars)}</span> · ` : ""}New puzzle in ${hrs}h ${mins}m</span>
+      <button class="play" data-daily="1">${rec ? "Play again" : "Play today's"}</button>
+    </div>`;
+  // Pack tabs + grid
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.pack === currentPack));
+  const pack = PACKS[currentPack];
+  const done = pack.levels.filter(l => progress[l.id]).length;
+  const stars = pack.levels.reduce((n, l) => n + (progress[l.id] ? progress[l.id].stars : 0), 0);
+  const endless = progress.endless || {};
+  const endlessTotal = (endless.easy || 0) + (endless.medium || 0) + (endless.hard || 0);
+  $("pack-stats").textContent = `${pack.name}: ${done}/${pack.levels.length} solved · ${stars}/${pack.levels.length * 3} ★` +
+    (endlessTotal ? ` · ${endlessTotal} endless solved` : "");
+  $("level-grid").innerHTML = pack.levels.map(l => {
+    const open = isUnlocked(l), r = progress[l.id];
+    return `<button class="level" data-level="${l.id}" ${open ? "" : "disabled"} aria-label="Level ${l.index + 1}, ${l.start} to ${l.target}${open ? "" : ", locked"}">
+      <div class="top"><span>Level ${l.index + 1}</span><span>${open ? "" : "🔒"}</span></div>
+      <div class="pair"><span class="s">${l.start}</span> <span class="arrow">→</span> <span class="t">${l.target}</span></div>
+      <div class="bottom"><span>Par ${l.par}</span><span class="stars">${starHTML(r ? r.stars : 0)}</span></div>
+    </button>`;
+  }).join("");
+}
+
+function levelTitle(L) {
+  if (L.pack === "daily") return `Daily #${L.number}`;
+  if (L.pack === "endless") return `Endless · ${DIFFICULTY[L.diff][2]}`;
+  return `${PACKS[L.pack].name} ${L.index + 1}`;
+}
+
+function render() {
+  const L = game.level, tgt = L.target, cur = current();
+  $("level-title").textContent = levelTitle(L);
+  $("g-start").textContent = L.start; $("g-target").textContent = tgt;
+  $("g-steps").textContent = `Steps ${steps()}`;
+  $("g-steps").classList.toggle("over", steps() > L.par);
+  $("g-par").textContent = `Par ${L.par}`;
+
+  $("ladder").innerHTML = game.ladder.map((w, i) => {
+    const ch = i > 0 ? changedIndex(game.ladder[i - 1], w) : -1;
+    const last = i === game.ladder.length - 1;
+    const letters = [...w].map((c, j) => `<span class="l${j === ch ? " changed" : ""}${tgt[j] === c ? " m" : ""}">${c}</span>`).join("");
+    return `<button class="rung ${last ? "current" : "past"}" data-rung="${i}" ${last || game.solved ? "disabled" : ""}>
+      <span class="n">${i === 0 ? "Start" : i}</span><span class="letters">${letters}</span></button>`;
+  }).join("");
+  const lad = $("ladder"); lad.scrollTop = lad.scrollHeight;
+
+  const msg = $("msg"); msg.textContent = game.msg;
+  msg.classList.toggle("err", game.err); msg.classList.toggle("ok", !!game.ok);
+  boxes().forEach(b => { b.disabled = game.solved; });
+  $("submit-btn").disabled = game.solved;
+  markBoxes();
+  $("undo-btn").disabled = game.ladder.length < 2 || game.solved;
+  $("hint-btn").disabled = game.solved;
+}
+
+function showWin(stars, isBest) {
+  const L = game.level, s = steps();
+  $("w-head").textContent = s <= L.par ? (game.hints ? "Par reached!" : "Perfect ladder!") : s <= L.par + 2 ? "So close!" : "Solved!";
+  $("w-pair").textContent = `${L.start} → ${L.target}`;
+  $("w-stars").innerHTML = starHTML(stars);
+  $("w-best").classList.toggle("hidden", !isBest);
+  $("w-steps").textContent = s; $("w-par").textContent = L.par; $("w-hints").textContent = game.hints;
+  $("w-yours").textContent = game.ladder.join(" → ");
+  $("w-best-card").classList.toggle("hidden", s <= L.par);
+  $("w-best-title").textContent = `Shortest ladder (${L.par} steps)`;
+  $("w-solution").textContent = L.solution.join(" → ");
+  const nextLevel = L.pack in PACKS ? PACKS[L.pack].levels[L.index + 1] : null;
+  $("next-btn").textContent = L.pack === "endless" ? "Next puzzle" : "Next level";
+  $("next-btn").classList.toggle("hidden", !(L.pack === "endless" || nextLevel));
+  $("share-btn").textContent = "Share result";
+  showDlg("win");
+}
+
+// ---------- Navigation ----------
+function openLevel(level) {
+  if (!level || (level.pack in PACKS && !isUnlocked(level))) return;
+  game = newGame(level);
+  hideDlg("win");
+  $("levels-screen").classList.add("hidden");
+  $("game-screen").classList.remove("hidden");
+  render();
+  clearBoxes();
+}
+function showLevels() {
+  game = null; hideDlg("win");
+  $("game-screen").classList.add("hidden");
+  $("levels-screen").classList.remove("hidden");
+  renderLevels();
+}
+const showDlg = id => $(id).classList.remove("hidden");
+const hideDlg = id => $(id).classList.add("hidden");
+
+// ---------- Wiring ----------
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  if (t.dataset.level !== undefined) openLevel(LEVEL_BY_ID.get(+t.dataset.level));
+  else if (t.dataset.daily) openLevel(dailyLevel(todayNumber()));
+  else if (t.dataset.endless) openLevel(endlessLevel(t.dataset.endless));
+  else if (t.dataset.pack) { currentPack = t.dataset.pack; renderLevels(); }
+  else if (t.dataset.rung !== undefined) rewind(+t.dataset.rung);
+  else if (t.dataset.close) hideDlg(t.dataset.close);
+});
+$("help-btn").onclick = $("help-btn-2").onclick = () => showDlg("help");
+$("back-btn").onclick = showLevels;
+$("undo-btn").onclick = undo;
+$("hint-btn").onclick = hint;
+$("restart-btn").onclick = () => { game = newGame(game.level); clearBoxes(); render(); };
+$("next-btn").onclick = () => {
+  const L = game.level;
+  if (L.pack === "endless") openLevel(endlessLevel(L.diff));
+  else if (L.pack in PACKS) openLevel(PACKS[L.pack].levels[L.index + 1]);
+};
+// Share: emoji summary that doesn't spoil the route, plus a link to play.
+$("share-btn").onclick = async () => {
+  const L = game.level, s = steps(), stars = starsFor(s, L.par, game.hints);
+  const name = L.pack === "daily" ? `Daily Drow #${L.number}` : `Drow · ${levelTitle(L)}`;
+  const text = `${name}\n${L.start} → ${L.target}\n${"⭐".repeat(stars)} ${s} steps (par ${L.par})${game.hints ? ` · ${game.hints} hint${game.hints > 1 ? "s" : ""}` : ""}\nThe ultimate word cycle: ${location.origin}${location.pathname}`;
+  try {
+    if (navigator.share) { await navigator.share({ text }); return; }
+    await navigator.clipboard.writeText(text);
+    $("share-btn").textContent = "Copied to clipboard ✓";
+  } catch (e) {
+    $("share-btn").textContent = "Couldn't share on this device";
+  }
+};
+$("replay-btn").onclick = () => { hideDlg("win"); game = newGame(game.level); render(); clearBoxes(); };
+$("levels-btn").onclick = showLevels;
+$("reset-btn").onclick = () => showDlg("confirm-reset");
+$("reset-yes").onclick = () => { progress = {}; saveProgress(); hideDlg("confirm-reset"); renderLevels(); };
+
+$("submit-btn").onclick = checkEntry;
+$("entry-form").addEventListener("submit", e => { e.preventDefault(); checkEntry(); });
+
+// Typing in the boxes: one letter each, jump forward automatically, Backspace jumps back, paste fills all four.
+boxes().forEach((box, i) => {
+  box.addEventListener("input", () => {
+    const letters = box.value.toUpperCase().replace(/[^A-Z]/g, "");
+    if (letters.length > 1) {                       // pasted or autocompleted several letters
+      const bs = boxes();
+      [...letters].slice(0, 4 - i).forEach((c, k) => { bs[i + k].value = c; });
+      bs[Math.min(i + letters.length, 3)].focus();
+    } else {
+      box.value = letters;
+      if (letters && i < 3) boxes()[i + 1].focus();
+    }
+    if (game && game.err) { say(""); $("msg").textContent = ""; $("msg").classList.remove("err"); }
+    markBoxes();
+  });
+  box.addEventListener("keydown", e => {
+    const bs = boxes();
+    if (e.key === "Backspace" && !box.value && i > 0) { bs[i - 1].value = ""; bs[i - 1].focus(); markBoxes(); e.preventDefault(); }
+    else if (e.key === "ArrowLeft" && i > 0) { bs[i - 1].focus(); e.preventDefault(); }
+    else if (e.key === "ArrowRight" && i < 3) { bs[i + 1].focus(); e.preventDefault(); }
+    else if (e.key === "Enter") { e.preventDefault(); checkEntry(); }
+  });
+  box.addEventListener("focus", () => box.select());
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") ["help", "confirm-reset"].forEach(hideDlg);
+});
+
+renderLevels();
+// Offline support once hosted (ignored where service workers aren't allowed).
+try {
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+} catch (e) {}
+</script>
+</body>
+</html>
